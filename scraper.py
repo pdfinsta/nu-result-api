@@ -130,7 +130,7 @@ class NUResultScraper:
         exam_name = names.get(exm_code, exm_code)
 
         try:
-            r0 = self.session.get(self.LATEST_URL, timeout=min(10, self.timeout))
+            r0 = self.session.get(self.LATEST_URL, timeout=min(5, self.timeout))
             r0.raise_for_status()
             soup0 = BeautifulSoup(r0.text, "html.parser")
 
