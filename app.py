@@ -261,7 +261,7 @@ def api_result():
 
     # Support both formats:
     # A) {program, year_level, year, exam_roll, registration_no}
-    # B) {exm_code, roll, reg, year}  ← bdresult.me frontend
+    # B) {exm_code, roll, reg, exm_year}  ← bdresult.me frontend
     program = data.get("program")
     year_level = data.get("year_level")
     year = data.get("year") or data.get("exm_year") or ""
@@ -273,6 +273,9 @@ def api_result():
         program = program or p or "honours"
         year_level = year_level or yl or "1st"
 
+    if not registration_no or not year:
+        return jsonify({"error": "Invalid input"})
+
     scraper = NUResultScraper()
     result = scraper.get_result(
         program=program,
@@ -283,7 +286,50 @@ def api_result():
         try_latest_first=True,
     )
     result.pop("raw_html", None)
-    return jsonify(result)
+
+    if not result.get("success") or not result.get("data"):
+        return jsonify({"notFound": True, "message": result.get("message")})
+
+    d = result["data"]
+
+    # Build tables in the format bdresult.me frontend expects
+    info_rows = []
+    title = d.get("examination") or "Result"
+    if d.get("year"):
+        title = f"{title} Result Examination of {d['year']}"
+    info_rows.append([title])
+    info_rows.append(["Result Sheet"])
+    info_rows.append(["Student Basic Info"])
+
+    def add(label, key):
+        val = d.get(key)
+        if val:
+            info_rows.append([label, str(val)])
+
+    add("Name", "student_name")
+    add("Father's Name", "father_name")
+    add("Mother's Name", "mother_name")
+    add("Roll", "exam_roll")
+    add("Registration", "registration_no")
+    add("Exam Year", "year")
+    add("College", "college")
+    add("Subject", "subject")
+    add("GPA", "gpa")
+    add("Result", "result_status")
+
+    tables = [info_rows]
+
+    subjects = d.get("subjects") or []
+    # normalize subjects into list-of-rows
+    grade_rows = []
+    for row in subjects:
+        if not isinstance(row, (list, tuple)) or not row:
+            continue
+        grade_rows.append([str(c) for c in row])
+    if grade_rows:
+        tables.append(grade_rows)
+
+    return jsonify({"tables": tables, "success": True})
 
 
 @app.route("/api/options", methods=["GET"])
